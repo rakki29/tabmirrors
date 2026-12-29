@@ -79,7 +79,7 @@ jobs:
           FF_DIR=$(ls -d deps/ffmpeg-n7.1-*-win32-lgpl-shared-7.1)
 
           echo "Compiling TabMirrorWiFi-win32.exe..."
-          gcc -O2 -mwindows project/windows-client/tabmirror_win32.c \
+          gcc -O2 -mwindows -D_WIN32_WINNT=0x0600 project/windows-client/tabmirror_win32.c \
             -o dist/TabMirrorWiFi-win32.exe \
             -I"$SDL_DIR/include" \
             -I"$FF_DIR/include" \
