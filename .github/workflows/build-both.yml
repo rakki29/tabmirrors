@@ -1,4 +1,4 @@
-name: Build Android APK & Windows 32-bit EXE (from ZIP)
+name: Build TabMirror WiFi v2.0.0 (Android APK + Native Win32 scrcpy-like EXE)
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-android:
-    name: Android APK (Samsung S8 / Android 9+)
+    name: Android APK v2.0.0 (Samsung S8 / Android 9+)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -36,40 +36,46 @@ jobs:
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: TabMirrorWiFi-Android-APK
+          name: TabMirrorWiFi-v2.0.0-Android-APK
           path: project/android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
   build-windows-32bit:
-    name: Windows 32-bit EXE (Win10 x86)
+    name: Windows 32-bit Native C Client (SDL2 + libavcodec)
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract ZIP file
-        shell: pwsh
-        run: |
-          Expand-Archive -Path TabMirrorWiFi-GitHub-Ready.zip -DestinationPath project -Force
-
-      - name: Set up Python 3.11 (32-bit x86)
-        uses: actions/setup-python@v5
+      - name: Set up MSYS2 (MINGW32 x86)
+        uses: msys2/setup-msys2@v2
         with:
-          python-version: '3.11'
-          architecture: 'x86'
+          msystem: MINGW32
+          update: true
+          install: >-
+            unzip
+            mingw-w64-i686-gcc
+            mingw-w64-i686-pkg-config
+            mingw-w64-i686-SDL2
+            mingw-w64-i686-ffmpeg
 
-      - name: Install PyInstaller
+      - name: Extract ZIP and compile native Win32 client
         run: |
-          python -m pip install --upgrade pip
-          pip install pyinstaller
+          mkdir -p project dist
+          unzip -o TabMirrorWiFi-GitHub-Ready.zip -d project
+          gcc -O2 -mwindows project/windows-client/tabmirror_win32.c -o dist/TabMirrorWiFi-win32.exe \
+            $(pkg-config --cflags --libs sdl2 libavcodec libavutil libswscale) \
+            -lws2_32
+          cp project/windows-client/start_tabmirror.bat dist/
+          ldd dist/TabMirrorWiFi-win32.exe | grep '/mingw32/bin/' | awk '{print $3}' | sort -u | xargs -r -I{} cp -u {} dist/
+          ls -lh dist/
 
-      - name: Build Windows 32-bit EXE
-        working-directory: project/windows-client
-        run: pyinstaller --onefile --windowed --clean --name TabMirrorWiFi-win32 tabmirror_client.py
-
-      - name: Upload Windows 32-bit EXE
+      - name: Upload Windows 32-bit Native Client
         uses: actions/upload-artifact@v4
         with:
-          name: TabMirrorWiFi-Windows-32bit-EXE
-          path: project/windows-client/dist/TabMirrorWiFi-win32.exe
+          name: TabMirrorWiFi-v2.0.0-Windows-32bit
+          path: dist/
           if-no-files-found: error
