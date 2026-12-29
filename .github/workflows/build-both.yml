@@ -50,27 +50,47 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up MSYS2 (MINGW32 x86)
+      - name: Set up MSYS2 (MINGW32 compiler only)
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW32
-          update: true
+          update: false
+          suppress-deprecation-warnings: true
           install: >-
             unzip
+            tar
+            curl
             mingw-w64-i686-gcc
-            mingw-w64-i686-pkg-config
-            mingw-w64-i686-SDL2
-            mingw-w64-i686-ffmpeg
 
-      - name: Extract ZIP and compile native Win32 client
+      - name: Download SDL2 & FFmpeg Win32 dev kits and compile
         run: |
-          mkdir -p project dist
+          set -e
+          mkdir -p project deps dist
           unzip -o TabMirrorWiFi-GitHub-Ready.zip -d project
-          gcc -O2 -mwindows project/windows-client/tabmirror_win32.c -o dist/TabMirrorWiFi-win32.exe \
-            $(pkg-config --cflags --libs sdl2 libavcodec libavutil libswscale) \
-            -lws2_32
+
+          echo "Downloading SDL2 2.30.9 MinGW (32-bit)..."
+          curl -fSL "https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-devel-2.30.9-mingw.tar.gz" -o deps/sdl2.tar.gz
+          tar -xzf deps/sdl2.tar.gz -C deps
+          SDL_DIR=$(ls -d deps/SDL2-*/i686-w64-mingw32)
+
+          echo "Downloading FFmpeg 7.1 Win32 shared dev build..."
+          curl -fSL "https://github.com/defisym/FFmpeg-Builds-Win32/releases/download/latest/ffmpeg-n7.1-latest-win32-lgpl-shared-7.1.zip" -o deps/ffmpeg.zip
+          unzip -q -o deps/ffmpeg.zip -d deps
+          FF_DIR=$(ls -d deps/ffmpeg-n7.1-*-win32-lgpl-shared-7.1)
+
+          echo "Compiling TabMirrorWiFi-win32.exe..."
+          gcc -O2 -mwindows project/windows-client/tabmirror_win32.c \
+            -o dist/TabMirrorWiFi-win32.exe \
+            -I"$SDL_DIR/include" \
+            -I"$FF_DIR/include" \
+            -L"$SDL_DIR/lib" \
+            -L"$FF_DIR/lib" \
+            -lSDL2 -lavcodec -lswscale -lavutil -lws2_32
+
+          cp "$SDL_DIR/bin/SDL2.dll" dist/
+          cp "$FF_DIR/bin/"*.dll dist/
           cp project/windows-client/start_tabmirror.bat dist/
-          ldd dist/TabMirrorWiFi-win32.exe | grep '/mingw32/bin/' | awk '{print $3}' | sort -u | xargs -r -I{} cp -u {} dist/
+          ldd dist/TabMirrorWiFi-win32.exe | grep '/mingw32/bin/' | awk '{print $3}' | sort -u | xargs -r -I{} cp -u {} dist/ || true
           ls -lh dist/
 
       - name: Upload Windows 32-bit Native Client
